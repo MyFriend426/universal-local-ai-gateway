@@ -12,7 +12,6 @@ import json
 import logging
 import os
 import socket
-import sys
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -109,6 +108,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
             settings.upstream_host, settings.upstream_port,
             timeout=settings.request_timeout,
         )
+        response_started = False
         try:
             incoming = {}
             for key, value in self.headers.items():
@@ -128,17 +128,19 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 self.send_header(key, value)
             self.send_header("Connection", "close")
             self.end_headers()
+            response_started = True
 
-            # Stream bytes directly; do not buffer the model response.
+            # read1 returns available data promptly; read(65536) can delay SSE chunks.
             while True:
-                chunk = response.read(65536)
+                chunk = response.read1(65536)
                 if not chunk:
                     break
                 self.wfile.write(chunk)
                 self.wfile.flush()
         except (OSError, HTTPException, socket.timeout) as exc:
             LOG.warning("upstream connection failed: %s", type(exc).__name__)
-            if not self.wfile.closed:
+            # Once response headers/body have started, never append a JSON error to SSE.
+            if not response_started and not self.wfile.closed:
                 try:
                     self.send_json(502, {"error": "upstream_unavailable", "detail": str(exc)[:160]})
                 except (OSError, BrokenPipeError):
