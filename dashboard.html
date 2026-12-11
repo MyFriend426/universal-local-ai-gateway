@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Universal Local AI Gateway</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:dark;--bg:#10151d;--panel:#192230;--muted:#aab7c8;--line:#2d3a4b;--accent:#76b7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf3fa;line-height:1.5}
+main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.45rem;margin:0 0 4px}.sub{color:var(--muted);margin:0 0 22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.status{font-weight:650}.muted{color:var(--muted);font-size:.9rem}
+.pill{border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:.82rem}
+button{background:#234b73;color:white;border:0;border-radius:9px;padding:10px 14px;font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d131b;border:1px solid var(--line);padding:12px;border-radius:9px;font-size:.84rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.metric{padding:12px;border:1px solid var(--line);border-radius:10px}.metric strong{display:block;font-size:1.15rem}
+footer{margin-top:24px;color:var(--muted);font-size:.82rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>Universal Local AI Gateway</h1>
+  <p class="sub">Offline-first local API gateway · Android / Termux</p>
+
+  <section class="card">
+    <div class="row">
+      <div><div class="muted">Gateway</div><div class="status" id="gateway">Checking…</div></div>
+      <span class="pill" id="upstream-pill">Upstream: checking</span>
+      <button id="refresh">Refresh status</button>
+    </div>
+    <p class="muted" id="address">—</p>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:1.05rem;margin:0 0 12px">Configuration</h2>
+    <div class="grid">
+      <div class="metric"><span class="muted">Configured context</span><strong id="context">—</strong></div>
+      <div class="metric"><span class="muted">Output reserve</span><strong id="reserve">—</strong></div>
+      <div class="metric"><span class="muted">Diagnostics</span><strong>Metadata only</strong></div>
+    </div>
+    <p class="muted">Context/token values are configuration estimates, not exact tokenizer measurements. The gateway does not truncate or rewrite prompts.</p>
+  </section>
+
+  <section class="card">
+    <div class="row"><h2 style="font-size:1.05rem;margin:0">Status details</h2><span class="muted" id="updated">Not checked yet</span></div>
+    <pre id="details">Waiting for local gateway…</pre>
+  </section>
+
+  <footer>Local page only. No cloud calls, telemetry, or prompt-content display.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+async function refresh(){
+  $("gateway").textContent="Checking…";
+  try{
+    const response=await fetch("/status",{cache:"no-store"});
+    const data=await response.json();
+    $("gateway").textContent=data.gateway==="running"?"Running":"Unavailable";
+    const up=data.upstream||{};
+    $("upstream-pill").textContent=up.ok?"Upstream: connected":"Upstream: offline";
+    $("address").textContent="Gateway: "+data.listen+" · Model server: "+(up.address||"unknown");
+    $("context").textContent=Number(data.context_size_configured||0).toLocaleString()+" tokens";
+    $("reserve").textContent=Number(data.output_reserve_configured||0).toLocaleString()+" tokens";
+    $("details").textContent=JSON.stringify(data,null,2);
+    $("updated").textContent="Updated "+new Date().toLocaleTimeString();
+  }catch(error){
+    $("gateway").textContent="Not reachable";
+    $("upstream-pill").textContent="Upstream: unknown";
+    $("details").textContent="Could not read /status. Is ai_controller.py running?\n"+String(error);
+    $("updated").textContent="Check failed";
+  }
+}
+$("refresh").addEventListener("click",refresh);
+refresh();
+</script>
+</body>
+</html>
